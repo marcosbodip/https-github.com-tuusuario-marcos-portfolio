@@ -170,12 +170,12 @@ async function showProposalVideo(key, masters) {
 }
 
 async function prepareMasters(key) {
-  const response = await fetch('/instronic-master-index.json');
+  const response = await fetch('/instronic-look-index.json');
   if (!response.ok) throw new Error('Master index unavailable');
   const index = await response.json();
   const pending = new Map();
   const download = async (file, signal) => {
-    const response = await fetch('/instronic-media/' + file + '.enc', {signal});
+    const response = await fetch('/instronic-look-media/' + file + '.enc', {signal});
     if (!response.ok) throw new Error('Master fragment unavailable');
     return decrypt(new Uint8Array(await response.arrayBuffer()), key);
   };
