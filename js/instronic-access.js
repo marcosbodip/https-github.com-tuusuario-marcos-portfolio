@@ -5,7 +5,7 @@ const status = document.querySelector('#status');
 const sessionKeyName = 'instronic-access-key';
 
 async function loadEncrypted(name) {
-  const response = await fetch(`/assets/instronic-private/${name}.enc?v=confeti`);
+  const response = await fetch(`/assets/instronic-private/${name}.enc?v=descarga`);
   if (!response.ok) throw new Error('Could not load encrypted file');
   return new Uint8Array(await response.arrayBuffer());
 }
