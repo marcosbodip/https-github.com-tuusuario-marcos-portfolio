@@ -1483,37 +1483,53 @@ function unlockCarouselViewerScroll() {
   document.body.style.removeProperty("--carousel-viewer-lock-top");
 }
 
-function setCarouselViewer(carousel, shouldExpand) {
-  const isExpanded = carousel.classList.contains("is-expanded");
-  const finishTimer = Number(carousel.dataset.viewerTransitionTimer || 0);
+const carouselViewerTransitions = new WeakMap();
 
-  if (finishTimer) {
-    window.clearTimeout(finishTimer);
-    delete carousel.dataset.viewerTransitionTimer;
+function transitionCarouselViewer(carousel, update) {
+  const item = carousel.querySelector(".project-media-item.is-active");
+  const media = item?.querySelector("img, video");
+  if (!media || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return false;
   }
 
-  if (shouldExpand && !isExpanded) {
-    carousel.dataset.viewerScrollX = String(window.scrollX);
-    carousel.dataset.viewerScrollY = String(window.scrollY);
-    carousel.classList.remove("is-viewer-closing");
-    lockCarouselViewerScroll(window.scrollX, window.scrollY);
-    carousel.classList.add("is-expanded");
-    renderCarousel(carousel);
-    window.requestAnimationFrame(() => {
-      carousel.classList.add("is-viewer-ready");
-      requestCarouselSoundTogglePositionSync(carousel);
-      window.setTimeout(() => {
-        requestCarouselSoundTogglePositionSync(carousel);
-      }, 520);
-    });
+  // Fit the snapshot to the visible media, not the letterboxed viewer frame.
+  item.style.setProperty("--carousel-opening-ratio", String(getMediaRatio(media)));
+  item.classList.add("is-viewer-transition-piece");
+  const transition = document.startViewTransition(update);
+  carouselViewerTransitions.set(carousel, transition);
+  const cleanup = () => {
+    carouselViewerTransitions.delete(carousel);
+    item.classList.remove("is-viewer-transition-piece");
+    item.style.removeProperty("--carousel-opening-ratio");
     requestCarouselSoundTogglePositionSync(carousel);
+  };
+  transition.finished.then(cleanup, cleanup);
+  return true;
+}
+
+function setCarouselViewer(carousel, shouldExpand) {
+  const pending = carouselViewerTransitions.get(carousel);
+  if (pending && shouldExpand) return;
+  const isExpanded = carousel.classList.contains("is-expanded");
+
+  if (shouldExpand && !isExpanded) {
+    const expand = () => {
+      carousel.dataset.viewerScrollX = String(window.scrollX);
+      carousel.dataset.viewerScrollY = String(window.scrollY);
+      carousel.style.setProperty("--carousel-viewer-placeholder", `${carousel.offsetHeight}px`);
+      lockCarouselViewerScroll(window.scrollX, window.scrollY);
+      carousel.classList.add("is-expanded");
+      renderCarousel(carousel);
+    };
+    if (!transitionCarouselViewer(carousel, () => {
+      if (isMobileCarouselLayout()) return;
+      carousel.classList.add("has-viewer-morph");
+      expand();
+    })) expand();
     return;
   }
 
   if (shouldExpand) {
-    carousel.classList.remove("is-viewer-closing");
-    carousel.classList.add("is-viewer-ready");
-    lockCarouselViewerScroll(window.scrollX, window.scrollY);
     syncCarouselPlayback(carousel);
     requestCarouselSoundTogglePositionSync(carousel);
     return;
@@ -1528,20 +1544,29 @@ function setCarouselViewer(carousel, shouldExpand) {
       requestCarouselSoundTogglePositionSync(carousel);
     };
 
-    carousel.classList.remove("is-expanded", "is-viewer-ready", "is-viewer-closing");
-    unlockCarouselViewerScroll();
-    delete carousel.dataset.viewerTransitionTimer;
-    restoreCarouselLayout();
-    syncCarouselPlayback(carousel);
-    restoreScroll();
-    window.requestAnimationFrame(() => {
+    const collapse = () => {
+      if (!carousel.classList.contains("is-expanded")) return;
+      const track = carousel.querySelector(".project-media-carousel-track");
+      const wasResetting = track?.classList.contains("is-resetting");
+      track?.classList.add("is-resetting");
+      carousel.classList.remove("is-expanded", "has-viewer-morph");
+      carousel.style.removeProperty("--carousel-viewer-placeholder");
+      unlockCarouselViewerScroll();
       restoreCarouselLayout();
       restoreScroll();
-    });
-    window.setTimeout(() => {
-      restoreCarouselLayout();
-      restoreScroll();
-    }, 80);
+      // Commit the restored positions before enabling carousel motion again.
+      if (track && !wasResetting) {
+        track.getBoundingClientRect();
+        track.classList.remove("is-resetting");
+      }
+    };
+
+    if (pending) {
+      pending.skipTransition();
+      collapse();
+    } else if (isMobileCarouselLayout() || !transitionCarouselViewer(carousel, collapse)) {
+      collapse();
+    }
     return;
   }
 
@@ -1865,7 +1890,11 @@ function syncCarouselItemFrames(carousel, items) {
 function getCarouselDepthProfile(offset) {
   const distance = Math.min(Math.abs(offset) / 2, 1);
   const depth = distance * distance * (3 - 2 * distance);
-  return { scale: 1 - depth * 0.12, brightness: 1 - depth * 0.28 };
+  return {
+    scale: 1 - depth * 0.12,
+    brightness: 1 - depth * 0.28,
+    opacity: 1 - depth * 0.36
+  };
 }
 
 function setupSpatialCarousel(carousel, track) {
@@ -1881,11 +1910,13 @@ function setupSpatialCarousel(carousel, track) {
   let suppressClickUntil = 0;
   let lastWheelTime = Number.NEGATIVE_INFINITY;
   let wheelMode = false;
+  let settleDeadline = 0;
   let previewIndex = -1;
   let compactLayout = null;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const enabled = () => carousel.classList.contains("is-spatial") && !carousel.classList.contains("is-expanded")
     && !isMobileCarouselLayout();
+  const gestureDistance = () => clampNumber(track.clientWidth * 0.32, 300, 480);
 
   function paint() {
     if (!enabled()) return;
@@ -1908,7 +1939,7 @@ function setupSpatialCarousel(carousel, track) {
       item.style.setProperty("--carousel-depth", `${pose.depth.toFixed(3)}px`);
       item.style.setProperty("--carousel-rotate-y", `${pose.rotation.toFixed(3)}deg`);
       item.style.setProperty("--carousel-ring-flip", !compactLayout && Math.cos(angle) < 0 ? "-1" : "1");
-      item.style.setProperty("--carousel-ring-opacity", pose.opacity.toFixed(4));
+      item.style.setProperty("--carousel-ring-opacity", (pose.opacity * emphasis.opacity).toFixed(4));
       item.style.visibility = pose.opacity <= 0.001 ? "hidden" : "";
       item.style.setProperty("--carousel-ring-skew", `${skew.toFixed(3)}deg`);
       item.style.setProperty("--carousel-ring-scale", (scale * emphasis.scale).toFixed(4));
@@ -1928,29 +1959,48 @@ function setupSpatialCarousel(carousel, track) {
     renderCarousel(carousel);
   }
 
+  const wheelIdleMs = 180;
+  const settleMs = 760;
+  const settleRate = 0.18;
+
+  function snapTo(next, time = performance.now()) {
+    wheelMode = false;
+    target = Math.round(next);
+    settleDeadline = time + settleMs;
+    const distance = target - position;
+    // Keep only momentum that approaches the selected card without overshooting.
+    velocity = Math.sign(distance) * clampNumber(
+      velocity * Math.sign(distance), 0, Math.abs(distance) * settleRate
+    );
+  }
+
   function animate(time) {
     frame = 0;
     if (!enabled()) { reset(); return; }
     const dt = previousTime ? clampNumber((time - previousTime) / 16.667, 0.25, 2) : 1;
     previousTime = time;
-    if (!drag?.moving) {
-      if (wheelMode && time - lastWheelTime >= 160) {
-        wheelMode = false;
-        target = Math.round(target);
+    if (drag?.moving) {
+      position += (target - position) * (1 - Math.pow(0.72, dt));
+    } else {
+      if (wheelMode && time - lastWheelTime >= wheelIdleMs) {
+        snapTo(target, lastWheelTime + wheelIdleMs);
       }
-      if (wheelMode) {
+      if (reducedMotion.matches) {
+        position = target;
+        velocity = 0;
+      } else if (wheelMode) {
         const previousPosition = position;
-        position += (target - position) * (1 - Math.pow(0.76, dt));
+        position += (target - position) * (1 - Math.pow(0.84, dt));
         velocity = (position - previousPosition) / dt;
       } else {
         // A critically damped settle keeps release velocity, without stepping or repeated bouncing.
-        const omega = 0.16;
+        const omega = settleRate;
         const displacement = position - target;
         const impulse = velocity + omega * displacement;
         const decay = Math.exp(-omega * dt);
         position = target + (displacement + impulse * dt) * decay;
         velocity = (velocity - omega * impulse * dt) * decay;
-        if (Math.abs(target - position) < 0.0005 && Math.abs(velocity) < 0.0001) {
+        if (time >= settleDeadline || (Math.abs(target - position) < 0.0005 && Math.abs(velocity) < 0.0001)) {
           position = target;
           velocity = 0;
         }
@@ -1958,6 +2008,10 @@ function setupSpatialCarousel(carousel, track) {
       tilt *= Math.pow(0.9, dt);
     }
     deformation += ((position - lastPosition) / dt - deformation) * (1 - Math.pow(0.75, dt));
+    if (!drag?.moving && !wheelMode && time >= settleDeadline) {
+      deformation = 0;
+      tilt = 0;
+    }
     lastPosition = position;
     const nearest = normalizeCarouselIndex(Math.round(position), getCarouselItemCount(carousel));
     if (nearest !== previewIndex) {
@@ -1985,8 +2039,7 @@ function setupSpatialCarousel(carousel, track) {
   }
 
   function goTo(next) {
-    wheelMode = false;
-    target = Math.round(next);
+    snapTo(next);
     if (reducedMotion.matches) { position = target; velocity = 0; syncSelection(); paint(); }
     else wake();
   }
@@ -2000,6 +2053,7 @@ function setupSpatialCarousel(carousel, track) {
     target = position;
     velocity = deformation = tilt = 0;
     wheelMode = false;
+    settleDeadline = 0;
     previewIndex = -1;
     const pointerId = drag?.id;
     drag = null;
@@ -2040,11 +2094,12 @@ function setupSpatialCarousel(carousel, track) {
     }
     event.preventDefault();
     const now = performance.now();
-    position = drag.start - dx / clampNumber(track.clientWidth * 0.24, 230, 360);
-    velocity = clampNumber((position - drag.last) * 16.667 / Math.max(8, now - drag.time), -0.13, 0.13);
+    target = drag.start - dx / gestureDistance();
+    velocity = clampNumber((target - drag.last) * 16.667 / Math.max(8, now - drag.time), -0.07, 0.07);
     tilt = reducedMotion.matches ? 0 : clampNumber(dy * 0.08, -9, 9);
-    drag.last = position;
+    drag.last = target;
     drag.time = now;
+    if (reducedMotion.matches) position = target;
     wake();
   });
   function finish(event, cancelled = false) {
@@ -2056,7 +2111,8 @@ function setupSpatialCarousel(carousel, track) {
     if (!gesture.moving) { goTo(position); return; }
     suppressClickUntil = performance.now() + 450;
     if (cancelled || performance.now() - gesture.time > 100 || reducedMotion.matches) velocity = 0;
-    target = Math.round(position + velocity * 3);
+    // Snap from the gesture's destination, not the visually delayed position.
+    snapTo((cancelled ? position : gesture.last) + velocity * 2);
     if (reducedMotion.matches) { goTo(target); return; }
     wake();
   }
@@ -2079,12 +2135,13 @@ function setupSpatialCarousel(carousel, track) {
     if (drag) return;
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? track.clientWidth : 1;
     const now = performance.now();
-    const start = wheelMode && now - lastWheelTime < 180 ? (target ?? position) : position;
-    target = start + event.deltaX * unit / clampNumber(track.clientWidth * 0.24, 230, 360);
+    const start = wheelMode && now - lastWheelTime < wheelIdleMs ? target : position;
+    const delta = event.deltaX * unit / gestureDistance();
+    target = position + clampNumber(start + delta - position, -1.35, 1.35);
     lastWheelTime = now;
     velocity = 0;
     wheelMode = true;
-    if (reducedMotion.matches) { position = target; syncSelection(); paint(); return; }
+    if (reducedMotion.matches) { position = target; syncSelection(); paint(); }
     wake();
   }, { passive: false });
   window.addEventListener("blur", () => finish(null, true));
@@ -2268,6 +2325,7 @@ function navigateExpandedCarousel(carousel, direction) {
     return;
   }
 
+  carouselViewerTransitions.get(carousel)?.skipTransition();
   const step = direction > 0 ? 1 : -1;
 
   if (isContinuousCarousel(carousel)) {

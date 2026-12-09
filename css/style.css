@@ -78,14 +78,6 @@ html.is-preparing-entrance main {
   background: rgba(8, 8, 7, 0.5);
 }
 
-:root[data-theme="light"] .project-media-carousel.is-expanded .project-media-carousel-track {
-  background: rgba(247, 247, 245, 0.24);
-}
-
-:root[data-theme="light"] .project-media-carousel.is-expanded.is-viewer-ready .project-media-carousel-track {
-  background: rgba(247, 247, 245, 0.9);
-}
-
 :root[data-theme="light"] .project-video-sound-toggle {
   background: rgba(247, 247, 245, 0.78);
   border-color: var(--line);
@@ -3014,6 +3006,7 @@ video[data-desktop-src$="/gucci-altitude/main_optimized.mp4"],
 
 .project-media-carousel.is-expanded {
   overflow: visible;
+  min-height: var(--carousel-viewer-placeholder, 0px);
 }
 
 .project-media-carousel.is-expanded::before,
@@ -3033,35 +3026,63 @@ video[data-desktop-src$="/gucci-altitude/main_optimized.mp4"],
   width: 100vw;
   height: 100vh;
   padding: clamp(16px, 3vw, 44px);
-  background: rgba(8, 8, 7, 0.24);
-  -webkit-backdrop-filter: blur(0);
-  backdrop-filter: blur(0);
   cursor: zoom-out;
-  opacity: 0;
+  opacity: 1;
   overflow: hidden;
   transform: none;
-  transition:
-    opacity 420ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    background-color 420ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    backdrop-filter 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: none;
 }
 
-.project-media-carousel.is-expanded.is-viewer-ready .project-media-carousel-track {
-  background: rgba(8, 8, 7, 0.9);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  opacity: 1;
+.project-media-carousel.is-expanded .project-media-carousel-track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-media-carousel.is-expanded:not(.has-viewer-morph) .project-media-carousel-track::before {
+    animation: carousel-viewer-backdrop 350ms ease-in-out both;
+  }
+}
+
+.is-viewer-transition-piece {
+  view-transition-name: carousel-viewer-piece;
+}
+
+.project-media-carousel.is-expanded .project-media-carousel-track .project-media-item.is-active.is-viewer-transition-piece {
+  --viewer-inset: clamp(32px, 6vw, 88px);
+  width: min(calc(100vw - var(--viewer-inset)), calc((100vh - var(--viewer-inset)) * var(--carousel-opening-ratio)));
+  height: auto;
+  aspect-ratio: var(--carousel-opening-ratio);
+}
+
+html:has(.is-viewer-transition-piece)::view-transition-group(*) {
+  animation-duration: 540ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+
+::view-transition-old(carousel-viewer-piece) {
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-new(carousel-viewer-piece) {
+  animation: none;
+}
+
+@keyframes carousel-viewer-backdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .project-media-carousel.is-expanded .project-media-carousel-track .project-media-item {
   pointer-events: none;
-  opacity: 0;
+  visibility: hidden;
   filter: none;
   mix-blend-mode: normal;
-  transform: translate(-50%, -50%) translateY(14px) scale(0.94);
-  transition:
-    opacity 420ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    transform 520ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: none;
 }
 
 .project-media-carousel.is-expanded .project-media-carousel-track .project-media-item.is-active,
@@ -3073,17 +3094,11 @@ video[data-desktop-src$="/gucci-altitude/main_optimized.mp4"],
   max-height: none;
   aspect-ratio: auto;
   cursor: zoom-out;
-  opacity: 0;
-  filter: none;
-  transform: translate(-50%, -50%) translateY(18px) scale(0.92);
-  z-index: 10;
-}
-
-.project-media-carousel.is-expanded.is-viewer-ready .project-media-carousel-track .project-media-item.is-active,
-.project-media-carousel.is-expanded.is-viewer-ready .project-media-carousel-track .project-media-item[data-carousel-offset="0"] {
+  visibility: visible;
   opacity: 1;
-  transform: translate(-50%, -50%) translateY(0) scale(1);
-  transition-delay: 70ms;
+  filter: none;
+  transform: translate(-50%, -50%);
+  z-index: 10;
 }
 
 .project-media-carousel.is-expanded .project-media-carousel-track .project-media-item.is-active img,
