@@ -38,16 +38,17 @@ if (canUseCustomCursor) {
     const isInteractive = Boolean(target?.closest(interactiveSelector))
       && !target?.closest("[inert], [aria-disabled='true'], :disabled");
     const isMediaHover = Boolean(target?.closest(mediaInvertSelector));
-    const carouselItem = target?.closest(".project-media-carousel .project-media-item");
-    const carousel = carouselItem?.closest(".project-media-carousel");
+    const carousel = target?.closest(".project-media-carousel");
+    const carouselItem = carousel && !carousel.classList.contains("is-expanded")
+      && !target.closest("button, a, input, select, textarea, [inert]")
+      && typeof getCarouselItemAtPoint === "function"
+      && (!carousel.classList.contains("is-spatial") || !carousel.querySelector(".is-pointer-dragging"))
+      ? getCarouselItemAtPoint(carousel, event.clientX, event.clientY)
+      : null;
     const carouselOffset = Number(carouselItem?.dataset.carouselOffset || 0);
-    const isDirectionalCarouselTarget = Boolean(
-      carousel &&
-      !carousel.classList.contains("is-expanded") &&
-      Math.abs(carouselOffset) === 1
-    );
+    const isDirectionalCarouselTarget = Number.isFinite(carouselOffset) && carouselOffset !== 0;
 
-    cursor.classList.toggle("is-hovering", isInteractive);
+    cursor.classList.toggle("is-hovering", isInteractive || isDirectionalCarouselTarget);
     cursor.classList.toggle("is-media-invert", isMediaHover);
     cursor.classList.toggle("is-carousel-prev", isDirectionalCarouselTarget && carouselOffset < 0);
     cursor.classList.toggle("is-carousel-next", isDirectionalCarouselTarget && carouselOffset > 0);

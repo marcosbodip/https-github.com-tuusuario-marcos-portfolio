@@ -232,18 +232,10 @@ body.has-custom-cursor * {
 }
 
 .site-cursor.is-hovering.is-carousel-prev::before,
-.site-cursor.is-hovering.is-carousel-next::before {
-  width: 13px;
-  height: var(--cursor-line);
-  border: 0;
-  border-radius: 0;
-  background: currentColor;
-  opacity: 1;
-}
-
+.site-cursor.is-hovering.is-carousel-next::before,
 .site-cursor.is-hovering.is-carousel-prev::after,
 .site-cursor.is-hovering.is-carousel-next::after {
-  width: 13px;
+  width: 10px;
   height: var(--cursor-line);
   border: 0;
   border-radius: 0;
@@ -252,22 +244,22 @@ body.has-custom-cursor * {
 }
 
 .site-cursor.is-hovering.is-carousel-next::before {
-  transform: translate(-50%, -50%) translate(2.8px, -4.4px) rotate(45deg);
+  transform: translate(-50%, -50%) translate(0, -3.2px) rotate(45deg);
   transform-origin: center;
 }
 
 .site-cursor.is-hovering.is-carousel-next::after {
-  transform: translate(-50%, -50%) translate(2.8px, 4.4px) rotate(-45deg);
+  transform: translate(-50%, -50%) translate(0, 3.2px) rotate(-45deg);
   transform-origin: center;
 }
 
 .site-cursor.is-hovering.is-carousel-prev::before {
-  transform: translate(-50%, -50%) translate(-2.8px, -4.4px) rotate(-45deg);
+  transform: translate(-50%, -50%) translate(0, -3.2px) rotate(-45deg);
   transform-origin: center;
 }
 
 .site-cursor.is-hovering.is-carousel-prev::after {
-  transform: translate(-50%, -50%) translate(-2.8px, 4.4px) rotate(45deg);
+  transform: translate(-50%, -50%) translate(0, 3.2px) rotate(45deg);
   transform-origin: center;
 }
 
