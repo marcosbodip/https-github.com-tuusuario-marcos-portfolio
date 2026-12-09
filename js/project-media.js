@@ -1922,9 +1922,10 @@ function setupSpatialCarousel(carousel, track) {
     if (!enabled()) return;
     const count = getCarouselItemCount(carousel);
     const radius = Number(carousel.dataset.carouselRadius) || Math.max(carousel.clientWidth * 0.6, 480);
+    const perspective = 1600;
     const skew = reducedMotion.matches ? 0 : clampNumber(deformation * 55, -18, 18);
     const scale = reducedMotion.matches ? 1 : 1 - Math.min(Math.abs(deformation) * 1.4, 0.12);
-    carousel.style.setProperty("--carousel-perspective", "1600px");
+    carousel.style.setProperty("--carousel-perspective", `${perspective}px`);
     track.style.setProperty("--carousel-ring-tilt", `${tilt.toFixed(3)}deg`);
     getCarouselItems(carousel).forEach((item) => {
       if (item.getAttribute("aria-hidden") === "true") return;
@@ -1935,12 +1936,16 @@ function setupSpatialCarousel(carousel, track) {
       const pose = compactLayout ? getCompactCarouselPose(compactLayout, logicalIndex, position)
         : { x: radius * Math.sin(angle), depth: radius * (Math.cos(angle) - 1),
           rotation: angle * 180 / Math.PI, opacity: 1 };
+      // In perspective, an off-centre card turns edge-on before its yaw reaches 90 degrees.
+      const facing = compactLayout ? 1 : Math.cos(angle) - radius / (perspective + radius);
+      const edge = clampNumber(Math.abs(facing) / 0.16, 0, 1);
+      const opacity = pose.opacity * emphasis.opacity * edge * edge * (3 - 2 * edge);
       item.style.setProperty("--carousel-translate-x", `${pose.x.toFixed(3)}px`);
       item.style.setProperty("--carousel-depth", `${pose.depth.toFixed(3)}px`);
       item.style.setProperty("--carousel-rotate-y", `${pose.rotation.toFixed(3)}deg`);
-      item.style.setProperty("--carousel-ring-flip", !compactLayout && Math.cos(angle) < 0 ? "-1" : "1");
-      item.style.setProperty("--carousel-ring-opacity", (pose.opacity * emphasis.opacity).toFixed(4));
-      item.style.visibility = pose.opacity <= 0.001 ? "hidden" : "";
+      item.style.setProperty("--carousel-ring-flip", facing < 0 ? "-1" : "1");
+      item.style.setProperty("--carousel-ring-opacity", opacity.toFixed(4));
+      item.style.visibility = opacity <= 0.001 ? "hidden" : "";
       item.style.setProperty("--carousel-ring-skew", `${skew.toFixed(3)}deg`);
       item.style.setProperty("--carousel-ring-scale", (scale * emphasis.scale).toFixed(4));
       item.style.setProperty("--carousel-ring-brightness", emphasis.brightness.toFixed(4));
