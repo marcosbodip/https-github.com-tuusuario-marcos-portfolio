@@ -45,7 +45,8 @@ if (canUseCustomCursor) {
       && (!carousel.classList.contains("is-spatial") || !carousel.querySelector(".is-pointer-dragging"))
       ? getCarouselItemAtPoint(carousel, event.clientX, event.clientY)
       : null;
-    const carouselOffset = Number(carouselItem?.dataset.carouselOffset || 0);
+    const carouselOffset = carouselItem && typeof getCarouselPointerOffset === "function"
+      ? getCarouselPointerOffset(carousel, carouselItem) : 0;
     const isDirectionalCarouselTarget = Number.isFinite(carouselOffset) && carouselOffset !== 0;
 
     cursor.classList.toggle("is-hovering", isInteractive || isDirectionalCarouselTarget);

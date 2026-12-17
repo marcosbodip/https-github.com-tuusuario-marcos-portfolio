@@ -1692,6 +1692,14 @@ function isPointInsideRect(x, y, rect) {
   return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
+function getCarouselPointerOffset(carousel, item) {
+  if (!item) return 0;
+  if (carousel.classList.contains("is-spatial") && carousel.dataset.carouselArrangement === "ring") {
+    return spatialCarouselControllers.get(carousel)?.getPointerOffset(item) ?? 0;
+  }
+  return Number(item.dataset.carouselOffset || 0);
+}
+
 function getCarouselItemAtPoint(carousel, x, y) {
   if (carousel.classList.contains("is-spatial")) {
     const hits = document.elementsFromPoint(x, y)
@@ -2070,7 +2078,10 @@ function setupSpatialCarousel(carousel, track) {
   spatialCarouselControllers.set(carousel, {
     paint, reset,
     setLayout(layout) { compactLayout = layout; },
-    step(direction, steps = 1) { goTo(Math.round(target ?? position) + direction * steps); },
+    step(direction, steps = 1) { goTo(Math.round(target) + direction * steps); },
+    getPointerOffset(item) {
+      return getCarouselCircularOffset(Number(item.dataset.carouselIndex), Math.round(position), getCarouselItemCount(carousel));
+    },
     select(index) { goTo(position + getCarouselCircularOffset(index, position, getCarouselItemCount(carousel))); }
   });
 
@@ -2079,21 +2090,21 @@ function setupSpatialCarousel(carousel, track) {
       || event.target.closest("button, a, input, select, textarea")
       || getCarouselSoundToggleAtPoint(carousel, event.clientX, event.clientY)
       || !getCarouselItemAtPoint(carousel, event.clientX, event.clientY)) return;
-    syncSelection();
-    wheelMode = false;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, start: position,
       last: position, time: performance.now(), moving: false };
-    target = position;
-    velocity = 0;
   });
   track.addEventListener("pointermove", (event) => {
     if (!drag || drag.id !== event.pointerId || !enabled()) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     if (!drag.moving) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; goTo(position); return; }
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
       if (Math.abs(dx) < 7) return;
       drag.moving = true;
+      syncSelection();
+      wheelMode = false;
+      drag.start = drag.last = position;
+      drag.time = performance.now();
       track.setPointerCapture(drag.id);
       track.classList.add("is-pointer-dragging");
     }
@@ -2113,7 +2124,7 @@ function setupSpatialCarousel(carousel, track) {
     drag = null;
     if (track.hasPointerCapture(gesture.id)) track.releasePointerCapture(gesture.id);
     track.classList.remove("is-pointer-dragging");
-    if (!gesture.moving) { goTo(position); return; }
+    if (!gesture.moving) return;
     suppressClickUntil = performance.now() + 450;
     if (cancelled || performance.now() - gesture.time > 100 || reducedMotion.matches) velocity = 0;
     // Snap from the gesture's destination, not the visually delayed position.
@@ -2714,15 +2725,14 @@ function setupProjectCarousel(carousel) {
       return;
     }
 
-    const offset = Number(item.dataset.carouselOffset || 0);
-
     if (carousel.classList.contains("is-expanded")) {
       setCarouselViewer(carousel, false);
       return;
     }
 
+    const offset = getCarouselPointerOffset(carousel, item);
     if (offset !== 0) {
-      if (carousel.classList.contains("is-spatial")) {
+      if (carousel.classList.contains("is-spatial") && carousel.dataset.carouselArrangement !== "ring") {
         spatialCarouselControllers.get(carousel)?.select(Number(item.dataset.carouselIndex));
         return;
       }
